@@ -1,0 +1,91 @@
+version: '3.8'
+
+services:
+  verification-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: privacy-verification-api
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://verification_user:strong_password_123@postgres:5432/verification_db
+      - REDIS_URL=redis://redis:6379
+      - LOG_LEVEL=INFO
+      - ENVIRONMENT=production
+      - SECRET_KEY=your-secret-key-change-in-production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+      - ./data:/app/data
+    restart: unless-stopped
+    networks:
+      - verification-network
+    labels:
+      - "app=privacy-verification"
+      - "version=1.0"
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: verification-postgres
+    environment:
+      POSTGRES_USER: verification_user
+      POSTGRES_PASSWORD: strong_password_123
+      POSTGRES_DB: verification_db
+      POSTGRES_INITDB_ARGS: "-c max_connections=200"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U verification_user -d verification_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - verification-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: verification-redis
+    command: redis-server --appendonly yes --requirepass redis_password_123
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - verification-network
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: verification-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
+      PGADMIN_DEFAULT_PASSWORD: admin123
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
+    restart: unless-stopped
+    networks:
+      - verification-network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  verification-network:
+    driver: bridge
